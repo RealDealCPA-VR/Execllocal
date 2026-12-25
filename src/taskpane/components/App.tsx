@@ -11,6 +11,7 @@ import { runAgent, ToolCall } from "../llm/agent";
 import { TOOL_SCHEMAS } from "../llm/tools";
 import { excelExecutor } from "../llm/excelTools";
 import { buildWorkbookSummary, buildSystemPrompt } from "../llm/context";
+import { MarkdownContent } from "./MarkdownContent";
 
 /* global localStorage, AbortController */
 
@@ -24,6 +25,7 @@ interface Settings {
   model: string;
   temperature: number;
   confirmWrites: boolean;
+  renderMarkdown: boolean;
 }
 
 interface ToolRun {
@@ -54,6 +56,7 @@ const DEFAULT_SETTINGS: Settings = {
   model: "",
   temperature: 0.7,
   confirmWrites: true,
+  renderMarkdown: true,
 };
 
 /** The pane-facing URL for the chosen server type (same-origin bridges by default). */
@@ -472,6 +475,14 @@ export default function App(): React.ReactElement {
             />
             <span>Ask before the model writes to the workbook</span>
           </label>
+          <label className="check-field">
+            <input
+              type="checkbox"
+              checked={settings.renderMarkdown}
+              onChange={(e) => updateSettings({ renderMarkdown: e.target.checked })}
+            />
+            <span>Render responses as Markdown</span>
+          </label>
         </div>
       )}
 
@@ -506,7 +517,13 @@ export default function App(): React.ReactElement {
                 ))}
               </div>
             )}
-            <div className="msg-content">{m.content || (streaming && i === messages.length - 1 ? "…" : "")}</div>
+            {m.content && settings.renderMarkdown && m.role === "assistant" && !m.isError ? (
+              <div className="msg-content msg-markdown">
+                <MarkdownContent text={m.content} />
+              </div>
+            ) : (
+              <div className="msg-content">{m.content || (streaming && i === messages.length - 1 ? "…" : "")}</div>
+            )}
           </div>
         ))}
       </div>
