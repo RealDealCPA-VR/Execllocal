@@ -11,5 +11,5 @@
     "types": ["office-js", "node"],
     "lib": ["es2020", "dom"]
   },
-  "include": ["../src/taskpane/llm/**/*.ts", "agent.test.ts"]
+  "include": ["../src/taskpane/llm/**/*.ts", "../src/taskpane/components/markdownParser.ts", "agent.test.ts"]
 }

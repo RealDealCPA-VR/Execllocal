@@ -5,6 +5,7 @@
  */
 import * as assert from "assert";
 import { runAgent } from "../src/taskpane/llm/agent";
+import { isSafeUrl, parseInline, parseMarkdown } from "../src/taskpane/components/markdownParser";
 import type { StreamEvent, Transport, TransportOptions, WireMessage } from "../src/taskpane/llm/transport";
 
 class ScriptedTransport implements Transport {
@@ -479,6 +480,62 @@ function testBridgeGuard(): void {
   console.log("PASS testBridgeGuard");
 }
 
+function testMarkdownParser(): void {
+  // Headings, lists, code block (including unclosed during streaming), and GFM table
+  const md = [
+    "# Summary",
+    "",
+    "Use `SUM(A1:A5)` with **bold**, *italic*, ~~old~~, and snake_case_name.",
+    "",
+    "- First item",
+    "- Second item",
+    "",
+    "| Sheet | Total |",
+    "| :--- | ---: |",
+    "| Sales | 120 |",
+    "",
+    "```excel",
+    "=SUM(A1:A5)",
+  ].join("\n");
+
+  const blocks = parseMarkdown(md);
+  assert.strictEqual(blocks.length, 5);
+  assert.strictEqual(blocks[0].type, "heading");
+  assert.strictEqual(blocks[0].type === "heading" && blocks[0].level, 1);
+
+  assert.strictEqual(blocks[1].type, "paragraph");
+  // Ensure snake_case_name was not broken into italic
+  const inlineText = parseInline("call write_range_now and _em_");
+  assert.ok(inlineText.some((n) => n.type === "text" && n.text.includes("write_range_now")));
+  assert.ok(inlineText.some((n) => n.type === "italic"));
+
+  assert.strictEqual(blocks[2].type, "list");
+  assert.strictEqual(blocks[2].type === "list" && blocks[2].ordered, false);
+  assert.strictEqual(blocks[2].type === "list" && blocks[2].items.length, 2);
+
+  assert.strictEqual(blocks[3].type, "table");
+  if (blocks[3].type === "table") {
+    assert.deepStrictEqual(blocks[3].alignments, ["left", "right"]);
+    assert.strictEqual(blocks[3].rows.length, 1);
+  }
+
+  assert.strictEqual(blocks[4].type, "code");
+  if (blocks[4].type === "code") {
+    assert.strictEqual(blocks[4].lang, "excel");
+    assert.strictEqual(blocks[4].code, "=SUM(A1:A5)");
+  }
+
+  // Safe vs unsafe links
+  assert.strictEqual(isSafeUrl("https://example.com"), true);
+  assert.strictEqual(isSafeUrl("javascript:alert(1)"), false);
+  const unsafeLink = parseInline("[click](javascript:alert(1))");
+  assert.strictEqual(unsafeLink.some((n) => n.type === "link"), false);
+  const safeLink = parseInline("[docs](https://example.com)");
+  assert.strictEqual(safeLink.some((n) => n.type === "link"), true);
+
+  console.log("PASS testMarkdownParser");
+}
+
 (async () => {
   await testToolRoundTrip();
   await testDeclinedWrite();
@@ -494,6 +551,7 @@ function testBridgeGuard(): void {
   testSseExtraction();
   testExcelHelpers();
   testBridgeGuard();
+  testMarkdownParser();
   console.log("ALL AGENT TESTS PASSED");
 })().catch((e) => {
   console.error("TEST FAILURE:", e);
